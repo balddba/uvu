@@ -6,6 +6,7 @@ import argparse
 import subprocess
 from pathlib import Path
 from typing import Any
+
 import pytest
 
 from uvu.cli import (
@@ -76,10 +77,16 @@ def test_build_parser() -> None:
     assert args.all_members is True
 
     # Test parser settings for the update subcommand flags
-    args = parser.parse_args(["update", "--all", "--pin-updated", "--sync"])
+    args = parser.parse_args(["update", "--all", "--sync"])
     assert args.all is True
     assert args.pin_updated is True
     assert args.sync is True
+
+    args = parser.parse_args(["update", "--pin-updated"])
+    assert args.pin_updated is True
+
+    args = parser.parse_args(["update", "--no-pin-updated"])
+    assert args.pin_updated is False
 
 
 def test_cmd_check(
@@ -326,7 +333,7 @@ def test_cmd_update_success(
     captured = capsys.readouterr()
     assert "No packages selected." in captured.out
 
-    # Execute with packages and pin_updated
+    # Execute with packages; pinning updated direct deps is the default
     args_with_pkgs = argparse.Namespace(
         project_dir=None,
         packages=None,
@@ -425,11 +432,85 @@ def test_cmd_update_yes(
         all=False,
         yes=True,
         pin_all=False,
+        pin_updated=True,
+        sync=False,
+    )
+    code = cmd_update(args=args)
+    assert code == 0
+
+
+def test_cmd_update_no_pin_updated(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test cmd_update with --no-pin-updated skips post-lock pyproject pins.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): pytest monkeypatch fixture.
+        capsys (pytest.CaptureFixture[str]): pytest capsys fixture.
+    """
+    mock_before_lock = {"requests": "2.28.0"}
+    mock_after_lock = {"requests": "2.29.0"}
+    mock_updates = [PackageUpdate(name="requests", current="2.28.0", latest="2.29.0")]
+    applied_pin_names: list[list[str]] = []
+
+    class MockManager:
+        def __init__(self, start_dir: Any = None) -> None:
+            self.direct_deps = {"requests": []}
+
+        def bootstrap(self, args: Any) -> None:
+            pass
+
+        def load_lock_versions(self) -> dict[str, str]:
+            if hasattr(self, "_locked"):
+                return mock_after_lock
+            return mock_before_lock
+
+        def discover_updates(self) -> list[PackageUpdate]:
+            return mock_updates
+
+        def discover_blocked_updates(self, compatible_updates: Any) -> list[Any]:
+            return []
+
+        def print_layout_summary(self, lock_versions: Any) -> None:
+            pass
+
+        def print_update_table(self, updates: Any, title: str, **kwargs: Any) -> None:
+            pass
+
+        def normalize_name(self, name: str) -> str:
+            return name
+
+        def run_uv_lock(
+            self, dry_run: bool, upgrade_all: bool, upgrade_packages: Any
+        ) -> subprocess.CompletedProcess[str]:
+            self._locked = True
+            return subprocess.CompletedProcess(
+                args=[], returncode=0, stdout="Success stdout", stderr=""
+            )
+
+        def apply_all_pyproject_pins(
+            self, lock_versions: Any, pin_names: Any
+        ) -> list[Any]:
+            applied_pin_names.append(list(pin_names))
+            return [("standalone", "project", "requests", "requests==2.29.0")]
+
+    monkeypatch.setattr("uvu.cli.UVDependencyManager", MockManager)
+
+    args = argparse.Namespace(
+        project_dir=None,
+        packages=None,
+        all=True,
+        yes=True,
+        pin_all=False,
         pin_updated=False,
         sync=False,
     )
     code = cmd_update(args=args)
     assert code == 0
+    assert applied_pin_names == []
+    captured = capsys.readouterr()
+    assert "requests==2.29.0" not in captured.out
+    assert "pyproject.toml pins" not in captured.out
 
 
 def test_cmd_update_pin_all(
@@ -621,7 +702,7 @@ def test_cmd_update_with_blocked_updates(
         all=True,
         yes=True,
         pin_all=False,
-        pin_updated=False,
+        pin_updated=True,
         sync=False,
     )
     code = cmd_update(args=args)
@@ -634,7 +715,7 @@ def test_cmd_update_with_blocked_updates(
 def test_cmd_update_with_blocking_constraints(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Test cmd_update pre-pinning of direct dependencies with blocking constraints.
+    """Test cmd_update pre-pins blocking constraints even with --no-pin-updated.
 
     Args:
         monkeypatch (pytest.MonkeyPatch): pytest monkeypatch fixture.
