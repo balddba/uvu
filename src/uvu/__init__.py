@@ -1,4 +1,4 @@
-"""Check and update uv-managed project dependencies with optional pyproject pinning."""
+"""Check and update uv-managed project dependencies with pyproject pinning."""
 
 from __future__ import annotations
 

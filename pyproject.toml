@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "uvu"
 version = "0.2.5"
-description = "Check and update uv-managed project dependencies with optional pyproject pinning."
+description = "Check and update uv-managed project dependencies with pyproject pinning."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "AGPL-3.0-only" }

@@ -310,7 +310,7 @@ def build_gif() -> Path:
     durations: list[int] = []
 
     cmd1 = "uvu check"
-    cmd2 = "uvu update --packages urllib3 click --pin-updated"
+    cmd2 = "uvu update --packages urllib3 click"
 
     # --- Scene 1: empty prompt, blinking cursor ---
     for blink in range(4):

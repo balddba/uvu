@@ -9,6 +9,7 @@ from pathlib import Path
 from packaging.requirements import Requirement
 from packaging.version import Version
 from tabulate import tabulate
+
 from uvu.package_update import PackageUpdate
 from uvu.update_report import UpdateReport
 from uvu.uv_dependency_manager import UVDependencyManager
@@ -126,7 +127,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def cmd_update(args: argparse.Namespace) -> int:
-    """Apply selected package upgrades and optional pyproject pins.
+    """Apply selected package upgrades and pin updated direct dependencies.
 
     Args:
         args (argparse.Namespace): Parsed CLI arguments.
@@ -267,7 +268,10 @@ def build_parser() -> argparse.ArgumentParser:
         argparse.ArgumentParser: Configured parser.
     """
     parser = argparse.ArgumentParser(
-        description="Check and update uv lockfile packages; optionally pin pyproject.toml versions.",
+        description=(
+            "Check and update uv lockfile packages; pin changed direct "
+            "dependencies in pyproject.toml by default."
+        ),
     )
     parser.add_argument(
         "--project-dir",
@@ -319,8 +323,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     update_parser.add_argument(
         "--pin-updated",
-        action="store_true",
-        help="Pin only direct dependencies that changed in this run",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Pin direct dependencies that changed in this run (default: enabled)",
     )
     update_parser.add_argument(
         "--sync",
